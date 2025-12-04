@@ -1,10 +1,18 @@
 # Start game flow
 
 Кратко:
-- Встать в очередь (`/api/user/queue/`).
-- Периодически проверять статус (`/api/user/active/status/`).
-- После `approved` подключаемся к игровому хосту (GameStream/Sunshine) по `ip_address`, Moonlight получает/показывает одноразовый PIN от хоста; отправляем этот PIN в `/api/pin/user/device/`.
-- Затем запускать удалённую сессию на выданном `ip_address`.
+- Проверить/освежить токены, при необходимости залогиниться.
+- Получить профиль и показать данные пользователя + кнопку «Подключиться».
+- Встать в очередь (`/api/user/queue/`), показывать ожидание.
+- Пуллить статус (`/api/user/active/status/`) до `approved`.
+- При `approved` подключиться к хосту по `ip_address`, получить одноразовый PIN из pairing Moonlight → отправить PIN на `/api/pin/user/device/`.
+- Затем стартовать стрим на выданном `ip_address`.
+
+## 0) Проверка токенов и логин
+- При старте: если есть `access`/`refresh`, пробуем рабочий `access`, иначе refresh; если оба протухли — открыть форму логина (логин/пароль).
+- Логин: POST `/api/login/user/` → сохранить `access`/`refresh`.
+- После успешной авторизации: GET `/api/user/active/status/` чтобы показать данные пользователя.
+- Любой запрос, вернувший 403 → попытка refresh, далее повтор запроса; если снова 403 → вернуть на экран логина.
 
 ## 1) Встать в очередь
 POST `https://ctrl.cloudplay.uz/api/user/queue/`
@@ -51,8 +59,10 @@ curl 'https://ctrl.cloudplay.uz/api/user/active/status/' \
 {"success": true, "status": "approved", "ip_address": "game.example.com:47989"}
 ```
 
-## 3) Отправить PIN на устройство
-Когда статус `approved`, подключаемся к хосту по `ip_address`: Moonlight инициирует pairing с GameStream/Sunshine и получает одноразовый PIN от хоста (обычно 4 цифры). Этот PIN не приходит из `ctrl.cloudplay.uz`, его выдаёт хост. Далее отправляем PIN в API:
+## 3) Подключение, получение PIN, отправка на API
+1. На `approved` создаём/обновляем хост в Moonlight по `ip_address` и инициируем pairing к GameStream/Sunshine.
+2. GameStream отдаёт одноразовый PIN (обычно 4 цифры); Moonlight получает его в своём pairing-коллбэке.
+3. Этот PIN отправляем в API:
 
 POST `https://ctrl.cloudplay.uz/api/pin/user/device/`
 
@@ -87,4 +97,4 @@ curl 'https://ctrl.cloudplay.uz/api/pin/user/device/' \
 ```
 
 ## 4) Стартуем удалённую сессию
-После успешной установки PIN запускаем стрим/сессию на `ip_address`, полученный на шаге 2. Напоминание: используй актуальный `access_token` или обнови через refresh при 403.
+После успешной установки PIN запускаем стрим/сессию на `ip_address`, полученный на шаге 2. Любые 403 на API → обновить токен через refresh и повторить запрос.
